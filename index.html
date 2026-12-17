@@ -154,7 +154,14 @@ input[type=range]{accent-color:var(--clay);height:26px}
 .metricbox .v.surplus{color:var(--olive-hi)}
 .routes{margin-top:22px}
 .routes h4{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:#8E887A;font-weight:600;margin:0 0 10px}
-.routelist{display:flex;flex-direction:column;gap:1px;background:#3A362E;border:1px solid #3A362E;border-radius:10px;overflow:hidden;max-height:298px;overflow-y:auto}
+.routelist{display:flex;flex-direction:column;gap:1px;background:#3A362E;border:1px solid #3A362E;border-radius:10px;
+  overflow:hidden;max-height:298px;overflow-y:auto;
+  -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 30px),transparent 100%);
+  mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 30px),transparent 100%)}
+.routelist::-webkit-scrollbar{width:9px}
+.routelist::-webkit-scrollbar-track{background:#22201B}
+.routelist::-webkit-scrollbar-thumb{background:#4A463C;border-radius:5px}
+.routes h4 span{color:#6E6A5F;font-weight:400;letter-spacing:.08em}
 .route{
   background:#2A2822;padding:11px 13px;display:grid;grid-template-columns:1fr auto;gap:3px 12px;
   cursor:pointer;border:0;width:100%;text-align:left;font-family:inherit;color:inherit;transition:background .16s;
@@ -341,7 +348,7 @@ footer li{margin-bottom:7px}
         </div>
 
         <div class="routes">
-          <h4>Proposed routes</h4>
+          <h4>Proposed routes <span id="routeCount"></span></h4>
           <div class="routelist" id="routeList"></div>
         </div>
       </aside>
@@ -578,6 +585,7 @@ function render(){
 
   const list=document.getElementById("routeList");
   list.innerHTML="";
+  document.getElementById("routeCount").textContent=routes.length?("· "+routes.length+" proposed"):"";
   if(!routes.length){
     const p=document.createElement("div"); p.className="empty";
     p.textContent="No surplus neighborhood within "+radius+" miles"+(sameBoro?" in "+d.bor:"")+". Widen the radius or turn off the borough filter.";
