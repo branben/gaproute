@@ -109,7 +109,7 @@ section{position:relative}
 .sw-nodata{background:#4A463C}
 .sw-selected{background:none;border:2px solid #CFC9BB}
 .sw-hatch{background:repeating-linear-gradient(45deg,#788C5D 0 3px,#A8BC8A 3px 5px)}
-.sw-line{background:#F2E9D8;width:22px;height:3px;border-radius:2px}
+.sw-line{background:#F2E9D8;width:26px;height:4px;border-radius:2px;box-shadow:0 0 0 1px rgba(242,233,216,.25)}
 .mapfoot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;
   font-size:11.5px;color:#7E7869;letter-spacing:.04em}
 .mapfoot b{color:#A8A193;font-weight:600}
@@ -344,7 +344,7 @@ footer li{margin-bottom:7px}
           <div><div class="k">Deficit</div><div class="v deficit num" id="mDeficit">—</div></div>
           <div><div class="k">Closed by routes</div><div class="v surplus num" id="mClosed">—</div></div>
           <div><div class="k">Trucks / miles</div><div class="v num" id="mMiles">—</div></div>
-          <div><div class="k">Surplus left over</div><div class="v num" id="mLeft">—</div></div>
+          <div><div class="k">Still short after routes</div><div class="v num" id="mLeft">—</div></div>
         </div>
 
         <div class="routes">
@@ -621,7 +621,7 @@ function drawArcs(){
     p.style.animationDelay=(i*0.10)+"s";
     const p1=quadPt(a.c,0.985), p2=quadPt(a.c,1);
     const ang=Math.atan2(p2.y-p1.y,p2.x-p1.x)*180/Math.PI;
-    g.appendChild(el("polygon",{class:"arrow",points:"0,0 -11,-5.5 -11,5.5",
+    g.appendChild(el("polygon",{class:"arrow",points:"0,0 -19,-9.5 -19,9.5",
       transform:"translate("+p2.x.toFixed(1)+","+p2.y.toFixed(1)+") rotate("+ang.toFixed(1)+")"}));
     if(!reduceMotion){
       const c=el("circle",{class:"pkt",r:5}); g.appendChild(c);
