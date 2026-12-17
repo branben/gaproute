@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GapRoute — routing NYC's emergency food surplus to the neighborhoods that are short</title>
+<meta name="description" content="GapRoute uses NYC Open Data's Emergency Food Supply Gap model to show where the city has surplus emergency food and where it is short — and what a router would do about it.">
+<style>
+/* ============ tokens ============ */
+:root{
+  --paper:#F0EEE6;
+  --paper-2:#E6E2D6;
+  --paper-3:#DCD7C8;
+  --ink:#1E1C19;
+  --ink-2:#26241F;
+  --ink-3:#302D27;
+  --line:#CFC8B6;
+  --muted:#6E695E;
+  --clay:#D97757;
+  --clay-lo:#8E4A31;
+  --clay-hi:#EDA183;
+  --olive:#788C5D;
+  --olive-lo:#4E5F3A;
+  --olive-hi:#A8BC8A;
+  --sand:#BFB6A0;
+  --radius:14px;
+  --sans:"Helvetica Neue",Helvetica,Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+  --serif:Georgia,"Iowan Old Style","Times New Roman",serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:17px;line-height:1.55;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;
+}
+h1,h2,h3{font-family:var(--serif);font-weight:400;letter-spacing:-.015em;margin:0;line-height:1.04}
+p{margin:0}
+a{color:inherit}
+.wrap{max-width:1260px;margin:0 auto;padding:0 28px}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+:focus-visible{outline:2.5px solid var(--clay);outline-offset:3px;border-radius:4px}
+.dark :focus-visible{outline-color:var(--clay-hi)}
+
+/* ============ hero ============ */
+.hero{
+  background:var(--ink);color:var(--paper);
+  padding:92px 0 76px;position:relative;overflow:hidden;
+}
+.hero::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(900px 460px at 78% 12%,rgba(217,119,87,.20),transparent 62%),
+             radial-gradient(700px 420px at 10% 88%,rgba(120,140,93,.18),transparent 64%);
+}
+.hero .wrap{position:relative;z-index:2}
+.eyebrow{
+  font-size:12px;letter-spacing:.20em;text-transform:uppercase;
+  color:var(--clay-hi);font-weight:600;margin-bottom:22px;
+}
+h1{font-size:clamp(3.1rem,9.2vw,7.4rem);letter-spacing:-.035em}
+h1 em{font-style:normal;color:var(--clay)}
+.tagline{
+  font-size:clamp(1.08rem,2.1vw,1.42rem);color:#CFC9BB;max-width:34ch;
+  margin-top:22px;font-family:var(--serif);
+}
+.tagline b{color:var(--paper);font-weight:400}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin-top:64px;
+  background:#3A362E;border:1px solid #3A362E;border-radius:var(--radius);overflow:hidden}
+.stat{background:var(--ink-2);padding:26px 24px 24px}
+.stat .k{font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:#9A9384;font-weight:600}
+.stat .v{font-family:var(--serif);font-size:clamp(2rem,4.6vw,3.35rem);letter-spacing:-.03em;margin:10px 0 4px;line-height:1}
+.stat .v small{font-size:.42em;letter-spacing:0;color:var(--muted);font-family:var(--sans);margin-left:.35em;vertical-align:.42em}
+.stat.d .v{color:var(--clay-hi)}
+.stat.s .v{color:var(--olive-hi)}
+.stat .d2{font-size:13.5px;color:#9A9384;line-height:1.4}
+.cue{margin-top:52px;display:flex;align-items:center;gap:12px;font-size:12.5px;color:#8A8478;letter-spacing:.06em}
+.cue i{display:block;width:34px;height:1px;background:#6A655A;position:relative;overflow:hidden}
+.cue i::after{content:"";position:absolute;inset:0;background:var(--clay);animation:sweep 2.4s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes sweep{0%{transform:translateX(-100%)}60%,100%{transform:translateX(100%)}}
+
+/* ============ sections ============ */
+section{position:relative}
+.band{padding:104px 0}
+.band.dark{background:var(--ink-2);color:var(--paper)}
+.band.dark .lede,.band.dark .sub{color:#B4AEA1}
+.band.tint{background:var(--paper-2)}
+.lede{font-family:var(--serif);font-size:clamp(1.6rem,3.6vw,2.65rem);letter-spacing:-.02em;max-width:20ch}
+.sub{font-size:15.5px;color:var(--muted);max-width:56ch;margin-top:16px}
+.kicker{font-size:11.5px;letter-spacing:.20em;text-transform:uppercase;color:var(--clay-lo);font-weight:600;margin-bottom:16px}
+.dark .kicker{color:var(--clay-hi)}
+
+/* ============ map ============ */
+.mapgrid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(340px,1fr);gap:40px;align-items:start;margin-top:52px}
+.mapwrap{position:relative;background:#191814;border:1px solid #3A362E;border-radius:var(--radius);padding:14px}
+#map{width:100%;height:auto;display:block;overflow:visible}
+.nta{stroke:#191814;stroke-width:.55;cursor:default;transition:fill .45s ease,opacity .35s ease}
+.nta.pickable{cursor:pointer}
+.nta:hover{opacity:.82}
+.nta.sel{stroke:var(--paper);stroke-width:1.6}
+.nta.route-target{animation:pulse 2.1s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.42}}
+.legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:14px;font-size:12px;color:#9A9384;align-items:center}
+.legend span{display:flex;align-items:center;gap:7px}
+.legend i{width:13px;height:13px;border-radius:3px;display:block}
+.sw-clay{background:#D97757}
+.sw-olive{background:#788C5D}
+.sw-nodata{background:#4A463C}
+.sw-selected{background:none;border:2px solid #CFC9BB}
+.sw-hatch{background:repeating-linear-gradient(45deg,#788C5D 0 3px,#A8BC8A 3px 5px)}
+.sw-line{background:#F2E9D8;width:22px;height:3px;border-radius:2px}
+.mapfoot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;
+  font-size:11.5px;color:#7E7869;letter-spacing:.04em}
+.mapfoot b{color:#A8A193;font-weight:600}
+#arcs path{fill:none;stroke-linecap:round}
+#arcs .arc{stroke:#F2E9D8;stroke-width:3.1;stroke-dasharray:var(--len);stroke-dashoffset:var(--len);
+  animation:draw 1.15s cubic-bezier(.25,.7,.3,1) forwards;filter:drop-shadow(0 0 6px rgba(242,233,216,.32))}
+@keyframes draw{to{stroke-dashoffset:0}}
+#arcs .arc.ghost{stroke:#8CA070;stroke-width:1.9;stroke-dasharray:none;stroke-dashoffset:0;opacity:.75;
+  animation:none;filter:none}
+#arcs .arrow{fill:#F2E9D8}
+#arcs .pkt{fill:#D97757}
+.hatch{fill:url(#hatch);stroke:none;pointer-events:none;opacity:.85}
+.borolabel{fill:#A8A193;font-family:var(--sans);font-size:15px;letter-spacing:.22em;text-transform:uppercase;
+  paint-order:stroke;stroke:#191814;stroke-width:4px;stroke-linejoin:round;pointer-events:none}
+
+/* ============ panel ============ */
+.panel{background:#22201B;border:1px solid #3A362E;border-radius:var(--radius);padding:26px 24px}
+.panel h3{font-size:1.42rem;letter-spacing:-.02em;margin-bottom:4px}
+.panel .sub{font-size:13.5px;margin-top:0;color:#A8A193}
+.ctl{display:block;margin:22px 0 0}
+.ctl .lb{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:#8E887A;font-weight:600;margin-bottom:8px;display:block}
+select,input[type=range]{width:100%;font-family:inherit;font-size:14.5px}
+select{
+  background:#2E2B24;color:var(--paper);border:1px solid #46423A;border-radius:9px;
+  padding:11px 12px;appearance:none;
+  background-image:linear-gradient(45deg,transparent 50%,#9A9384 50%),linear-gradient(135deg,#9A9384 50%,transparent 50%);
+  background-position:calc(100% - 18px) 19px,calc(100% - 13px) 19px;background-size:5px 5px;background-repeat:no-repeat;
+}
+input[type=range]{accent-color:var(--clay);height:26px}
+.rowbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{
+  font-family:inherit;font-size:12.5px;letter-spacing:.03em;padding:8px 13px;border-radius:8px;cursor:pointer;
+  background:#2E2B24;color:#C6C0B2;border:1px solid #46423A;transition:.18s;
+}
+.btn:hover{background:#3A362E;color:var(--paper)}
+.btn.on{background:var(--clay);border-color:var(--clay);color:#1E1C19;font-weight:600}
+.metricbox{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#3A362E;border:1px solid #3A362E;border-radius:10px;overflow:hidden;margin-top:22px}
+.metricbox div{background:#2A2822;padding:14px 15px}
+.metricbox .k{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:#8E887A;font-weight:600}
+.metricbox .v{font-family:var(--serif);font-size:1.62rem;margin-top:5px;letter-spacing:-.02em}
+.metricbox .v.deficit{color:var(--clay-hi)}
+.metricbox .v.surplus{color:var(--olive-hi)}
+.routes{margin-top:22px}
+.routes h4{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:#8E887A;font-weight:600;margin:0 0 10px}
+.routelist{display:flex;flex-direction:column;gap:1px;background:#3A362E;border:1px solid #3A362E;border-radius:10px;overflow:hidden;max-height:298px;overflow-y:auto}
+.route{
+  background:#2A2822;padding:11px 13px;display:grid;grid-template-columns:1fr auto;gap:3px 12px;
+  cursor:pointer;border:0;width:100%;text-align:left;font-family:inherit;color:inherit;transition:background .16s;
+}
+.route:hover,.route.on{background:#332F28}
+.route .from{font-size:13.5px;color:var(--paper);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.route .mi{font-size:11.5px;color:#8E887A;font-variant-numeric:tabular-nums;align-self:center}
+.route .det{font-size:11.5px;color:#9A9384;grid-column:1/-1}
+.route .det b{color:var(--olive-hi);font-weight:600}
+.empty{padding:16px 4px;font-size:13.5px;color:#8E887A;line-height:1.5}
+
+/* ============ bars ============ */
+.bars{margin-top:44px;display:flex;flex-direction:column;gap:2px;background:var(--paper-3);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.bar{display:grid;grid-template-columns:150px 1fr 118px;gap:16px;align-items:center;background:var(--paper);padding:15px 18px}
+.bar .nm{font-size:14px;font-weight:600}
+.bar .nm small{display:block;font-weight:400;font-size:11.5px;color:var(--muted)}
+.track{height:26px;position:relative;background:var(--paper-2);border-radius:5px;overflow:hidden}
+.fill{position:absolute;inset:0 auto 0 0;width:0;border-radius:5px;transition:width 1.1s cubic-bezier(.25,.7,.3,1)}
+.fill.clay{background:linear-gradient(90deg,var(--clay-lo),var(--clay))}
+.bar .amt{text-align:right;font-family:var(--serif);font-size:1.12rem;font-variant-numeric:tabular-nums}
+.bar .amt small{display:block;font-family:var(--sans);font-size:11px;color:var(--muted)}
+.bar.split{display:grid;grid-template-columns:150px 1fr 118px}
+.split .track{display:flex;background:var(--paper-2)}
+.split .track .d,.split .track .s{height:100%;transition:width 1.1s cubic-bezier(.25,.7,.3,1)}
+.split .track .d{background:linear-gradient(90deg,var(--clay-lo),var(--clay))}
+.split .track .s{background:linear-gradient(90deg,var(--olive),var(--olive-hi))}
+
+/* ============ trend ============ */
+.trendchart{margin-top:52px;position:relative}
+.trendchart svg{width:100%;height:auto;display:block;overflow:visible}
+.tline{fill:none;stroke:var(--ink);stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round;
+  stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:drawline 1.6s cubic-bezier(.3,.8,.35,1) forwards}
+@keyframes drawline{to{stroke-dashoffset:0}}
+.tdot{fill:var(--paper);stroke:var(--ink);stroke-width:2.6;transform-box:fill-box;transform-origin:center;
+  transform:scale(0);animation:pop .5s cubic-bezier(.2,1.4,.4,1) forwards}
+@keyframes pop{to{transform:scale(1)}}
+.tzero{stroke:var(--line);stroke-width:1.4;stroke-dasharray:6 7}
+.tarea{opacity:0;animation:fadein .9s ease forwards}
+@keyframes fadein{to{opacity:1}}
+.tval{font-family:var(--serif);font-size:25px;fill:var(--ink);font-variant-numeric:tabular-nums}
+.tunit{font-family:var(--sans);font-size:11px;letter-spacing:.14em;text-transform:uppercase;fill:var(--muted)}
+.tyear{font-family:var(--sans);font-size:13px;letter-spacing:.12em;fill:var(--muted)}
+.axis{margin-top:14px;display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+
+/* ============ missing ============ */
+.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:2px;margin-top:44px;background:var(--line);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.card{background:var(--paper);padding:24px}
+.card .tag{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;padding:4px 9px;border-radius:5px;display:inline-block}
+.card .tag.gone{background:#F0DCD4;color:var(--clay-lo)}
+.card .tag.here{background:#E2E9D6;color:var(--olive-lo)}
+.card h3{font-size:1.16rem;margin:14px 0 8px}
+.card p{font-size:14px;color:var(--muted);line-height:1.6}
+.card code{font-family:var(--mono);font-size:12px;background:var(--paper-2);padding:1.5px 5px;border-radius:4px;color:var(--ink)}
+
+/* ============ table ============ */
+.tblwrap{margin-top:34px;overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius)}
+table{border-collapse:collapse;width:100%;min-width:620px;font-size:14px;background:var(--paper)}
+th,td{padding:11px 16px;text-align:right;border-bottom:1px solid var(--paper-3);font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left;font-variant-numeric:normal}
+thead th{font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);font-weight:600;background:var(--paper-2)}
+tbody tr:last-child td{border-bottom:0}
+td.neg{color:var(--olive-lo);font-weight:600}
+td.pos{color:var(--clay-lo);font-weight:600}
+
+/* ============ footer ============ */
+footer{background:var(--ink);color:#9A9384;padding:70px 0 60px;font-size:13.5px;line-height:1.65}
+footer h4{color:var(--paper);font-family:var(--serif);font-weight:400;font-size:1.1rem;margin:0 0 12px}
+footer a{color:var(--clay-hi)}
+.fgrid{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:44px}
+footer ul{margin:0;padding-left:17px}
+footer li{margin-bottom:7px}
+.badge{display:inline-flex;align-items:center;gap:7px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+  padding:5px 10px;border-radius:20px;font-weight:600}
+.badge.live{background:rgba(120,140,93,.20);color:var(--olive-hi);border:1px solid rgba(168,188,138,.35)}
+.badge.snap{background:rgba(217,119,87,.16);color:var(--clay-hi);border:1px solid rgba(237,161,131,.30)}
+.badge i{width:6px;height:6px;border-radius:50%;background:currentColor}
+
+@media (max-width:960px){
+  .mapgrid{grid-template-columns:1fr}
+  .stats{grid-template-columns:1fr}
+  .fgrid{grid-template-columns:1fr;gap:28px}
+  .cards{grid-template-columns:1fr}
+  .trend{grid-template-columns:repeat(2,1fr);height:auto;gap:30px}
+  .bar,.bar.split{grid-template-columns:104px 1fr 88px;gap:10px;padding:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+  html{scroll-behavior:auto}
+  .tbar{transform:scaleY(1)}
+}
+</style>
+</head>
+<body>
+
+<!-- ================= HERO ================= -->
+<header class="hero dark">
+  <div class="wrap">
+    <div class="eyebrow">NYC Open Data · Emergency Food Supply Gap</div>
+    <h1>Gap<em>Route</em></h1>
+    <p class="tagline">New York has <b>food in one neighborhood</b> and <b>hunger in the next</b>. This is where the gap sits — and what a router would do about it.</p>
+
+    <div class="stats">
+      <div class="stat d">
+        <div class="k">Neighborhoods short</div>
+        <div class="v num" data-count="142" data-suffix=" / 197">0</div>
+        <div class="d2">of 197 NYC neighborhoods have an emergency-food <b>deficit</b> in 2025</div>
+      </div>
+      <div class="stat d">
+        <div class="k">Net shortfall</div>
+        <div class="v num" data-count="78.8" data-dec="1" data-suffix="M lbs">0</div>
+        <div class="d2">citywide pounds needed but not supplied, after local surplus is netted out</div>
+      </div>
+      <div class="stat s">
+        <div class="k">Neighborhoods with surplus</div>
+        <div class="v num" data-count="55">0</div>
+        <div class="d2">hold <b id="surplusLbs">—</b> of extra emergency food that is not reaching the short areas</div>
+      </div>
+    </div>
+
+    <div class="cue"><i></i> Scroll — the map below is live data, not an illustration</div>
+  </div>
+</header>
+
+<!-- ================= MAP ================= -->
+<section class="band dark" id="route">
+  <div class="wrap">
+    <div class="kicker">The route</div>
+    <h2 class="lede">Pick a neighborhood that is short. See which surplus neighborhoods could fill it, and how far the food has to travel.</h2>
+    <p class="sub">Distances are straight-line from neighborhood center to neighborhood center. Lbs moved are the city's own surplus and deficit figures. <b>This is what a router would propose — it is not a delivery plan, and no one has ever published one.</b></p>
+
+    <div class="mapgrid">
+      <div class="mapwrap">
+        <svg id="map" viewBox="0 0 1000 1000" role="img" aria-labelledby="mapTitle mapDesc">
+          <title id="mapTitle">Map of New York City emergency food supply gap by neighborhood</title>
+          <desc id="mapDesc">Each neighborhood is shaded by whether it has an emergency food deficit or surplus. Use the list control beside the map for keyboard access to every neighborhood with a deficit.</desc>
+          <defs>
+            <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <line x1="0" y1="0" x2="0" y2="6" stroke="#A8BC8A" stroke-width="1.5" opacity=".6"/>
+            </pattern>
+          </defs>
+          <g id="ntaLayer"></g>
+          <g id="hatchLayer"></g>
+          <g id="boroLabels"></g>
+          <g id="arcs"></g>
+        </svg>
+        <div class="legend">
+          <span><i class="sw-clay"></i> deficit (food short)</span>
+          <span><i class="sw-hatch"></i> surplus (food to spare)</span>
+          <span><i class="sw-nodata"></i> no data</span>
+          <span><i class="sw-line"></i> proposed route</span>
+          <span><i class="sw-selected"></i> selected</span>
+        </div>
+        <div class="mapfoot">
+          <span>Shape: <b>2020 Neighborhood Tabulation Areas</b></span>
+          <span>Data: <b>NYC Emergency Food Supply Gap, 2025</b></span>
+          <span id="liveState"><span class="badge snap"><i></i>snapshot</span></span>
+        </div>
+      </div>
+
+      <aside class="panel">
+        <h3 id="selName">Washington Heights (South)</h3>
+        <p class="sub" id="selMeta">Manhattan</p>
+
+        <label class="ctl" for="ntaSelect">
+          <span class="lb">Neighborhood with a deficit</span>
+          <select id="ntaSelect"></select>
+        </label>
+
+        <label class="ctl" for="radius">
+          <span class="lb">Max distance — <span id="radiusVal" class="num">12 mi</span></span>
+          <input type="range" id="radius" min="1" max="40" value="12" step="1">
+        </label>
+
+        <div class="rowbtns">
+          <button class="btn" id="boroBtn" type="button" aria-pressed="false">Same borough only</button>
+          <button class="btn" id="resetBtn" type="button">Reset</button>
+        </div>
+
+        <div class="metricbox">
+          <div><div class="k">Deficit</div><div class="v deficit num" id="mDeficit">—</div></div>
+          <div><div class="k">Closed by routes</div><div class="v surplus num" id="mClosed">—</div></div>
+          <div><div class="k">Trucks / miles</div><div class="v num" id="mMiles">—</div></div>
+          <div><div class="k">Surplus left over</div><div class="v num" id="mLeft">—</div></div>
+        </div>
+
+        <div class="routes">
+          <h4>Proposed routes</h4>
+          <div class="routelist" id="routeList"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- ================= BOROUGHS ================= -->
+<section class="band tint">
+  <div class="wrap">
+    <div class="kicker">Where the gap sits</div>
+    <h2 class="lede">Every borough is short. The surplus is spread thin inside them.</h2>
+    <p class="sub">Net pounds needed but not supplied, after each borough's own surplus is netted out. The bar is split: clay is the deficit, olive is the surplus that exists but is not moving to the shortage.</p>
+
+    <div class="bars" id="boroBars"></div>
+
+    <div class="tblwrap">
+      <table>
+        <thead><tr><th>Borough</th><th>Deficit (lbs)</th><th>Surplus (lbs)</th><th>Net (lbs)</th><th>Neighborhoods short</th><th>Neighborhoods with surplus</th></tr></thead>
+        <tbody id="boroTable"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ================= TREND ================= -->
+<section class="band">
+  <div class="wrap">
+    <div class="kicker">Four years</div>
+    <h2 class="lede">The city flipped from surplus to shortfall in one year.</h2>
+    <p class="sub">Total pounds needed minus pounds supplied, summed across all neighborhoods. Above the zero line is a net shortfall; below it is a net surplus. In 2022 the city's emergency food model summed to a surplus of 10.9 million pounds. By 2025 it summed to a shortfall of 78.8 million.</p>
+    <div class="trendchart" id="trend"></div>
+    <div class="axis"><span>← net surplus</span><span>net shortfall →</span></div>
+  </div>
+</section>
+
+<!-- ================= WHAT'S MISSING ================= -->
+<section class="band tint">
+  <div class="wrap">
+    <div class="kicker">The part that does not exist</div>
+    <h2 class="lede">GapRoute can route food to a neighborhood. It cannot tell you whether that neighborhood's fridge is working, or whether anyone was turned away.</h2>
+    <p class="sub">That is not a shortcoming of this page — those datasets were searched for and do not exist in NYC Open Data. Every one below was confirmed absent by catalog search, and confirmed again by reading the source.</p>
+
+    <div class="cards">
+      <div class="card">
+        <span class="tag gone">does not exist</span>
+        <h3>Pantry hours and locations</h3>
+        <p>No dataset records when a neighborhood pantry is open. The city's own <code>mpqk-skis</code> Community Food Connection has four fields: facility, start date, end date, number — no address, no site, no schedule.</p>
+      </div>
+      <div class="card">
+        <span class="tag gone">does not exist</span>
+        <h3>Storage and cold-chain capacity</h3>
+        <p>Nothing measures how much freezer or fridge space a site has. The only nearby signal is what the city inspects restaurants and school cafeterias for — 6,490 cold-holding and 7,013 storage-contamination violations in the last 12 months. Pantries are not inspected at all.</p>
+      </div>
+      <div class="card">
+        <span class="tag gone">does not exist</span>
+        <h3>Delivery manifests and handoff records</h3>
+        <p>No public record of what was actually delivered, accepted, refused, or binned on any given run. A surplus of 3.4 million pounds in Canarsie and a shortfall 2.7 miles away in Washington Heights are joined here by nothing but a map.</p>
+      </div>
+      <div class="card">
+        <span class="tag here">does exist — barely</span>
+        <h3>A way for a turned-away person to be counted</h3>
+        <p>311 has no food-access complaint type. Scanning every complaint type for hunger, pantry, assistance and food stamp returns exactly one — <em>Homeless Person Assistance</em>, at 74,443 requests. A person who finds a shuttered pantry leaves no record anywhere in the city's data.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CLOSE ================= -->
+<section class="band dark">
+  <div class="wrap">
+    <div class="kicker">What GapRoute is for</div>
+    <h2 class="lede">The missing layer is the handoff, not the food.</h2>
+    <p class="sub">There is a surplus of emergency food a few miles from a shortage, and no shared record linking the two. A router that writes down what was offered, what was accepted, what was refused and what was binned — and reads back the cold chain — would close most of this gap without a single new pound of food.</p>
+  </div>
+</section>
+
+<!-- ================= FOOTER ================= -->
+<footer>
+  <div class="wrap fgrid">
+    <div>
+      <h4>GapRoute</h4>
+      <p>Built on two NYC Open Data datasets. No account, no key, no server — the page fetches live data in your browser and falls back to a snapshot.</p>
+      <p style="margin-top:14px"><span id="footState"></span></p>
+    </div>
+    <div>
+      <h4>Sources</h4>
+      <ul>
+        <li><a href="https://data.cityofnewyork.us/Health/Emergency-Food-Supply-Gap/4kc9-zrs2" target="_blank" rel="noopener">Emergency Food Supply Gap</a> — <code>4kc9-zrs2</code></li>
+        <li><a href="https://data.cityofnewyork.us/City-Government/2020-Neighborhood-Tabulation-Areas-NTAs-/9nt8-h7nd" target="_blank" rel="noopener">2020 Neighborhood Tabulation Areas</a> — <code>9nt8-h7nd</code></li>
+        <li><a href="https://data.cityofnewyork.us/Health/DOHMH-New-York-City-Restaurant-Inspection-Results/43nn-pn8j" target="_blank" rel="noopener">Restaurant Inspection Results</a> — <code>43nn-pn8j</code></li>
+        <li><a href="https://data.cityofnewyork.us/Health/DOHMH-School-Cafeteria-Inspections-2020-Present/5ery-qagt" target="_blank" rel="noopener">School Cafeteria Inspections</a> — <code>5ery-qagt</code></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Read the sign correctly</h4>
+      <p><code>supply_gap_lbs</code> is the difference between pounds <b>needed</b> and pounds <b>supplied</b>. Positive means a <b>deficit</b>. Reading it the other way turns a citywide shortage into a surplus — which is exactly what happened to the first version of this analysis.</p>
+      <p style="margin-top:12px">This is a citywide planning model, not observed deliveries. It says where the modeled gap is, not where a truck went.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+const GEO = __GEO_JSON__;
+const SNAP = __DATA_JSON__;
+
+/* ---------- projection ---------- */
+const [lo0,la0]=GEO.min,[lo1,la1]=GEO.max;
+const kcos=Math.cos((la0+la1)/2*Math.PI/180);
+const spanX=(lo1-lo0)*kcos, spanY=la1-la0;
+const SC=1000/Math.max(spanX,spanY);
+const X=lon=>(lon-lo0)*kcos*SC, Y=lat=>(la1-lat)*SC;
+const SVGNS="http://www.w3.org/2000/svg";
+const el=(t,a={})=>{const n=document.createElementNS(SVGNS,t);for(const key in a)n.setAttribute(key,a[key]);return n;};
+
+/* ---------- data state ---------- */
+let DATA=SNAP;
+let ntas=DATA.ntas;
+let byCode={}; ntas.forEach(n=>byCode[n.n]=n);
+const DEFICITS=ntas.filter(n=>n.gap>0).sort((a,b)=>b.gap-a.gap);
+const SURPLUS=ntas.filter(n=>n.gap<0).sort((a,b)=>a.gap-b.gap);
+let TOTAL_SURPLUS=SURPLUS.reduce((s,n)=>s-n.gap,0);
+function refreshTotals(){ TOTAL_SURPLUS=SURPLUS.reduce((s,n)=>s-n.gap,0); }
+
+const LBS_PER_TRUCK=20000;          /* 20,000 lb ≈ 10 tons, one straight truck */
+const mi=km=>km*0.621371;
+function haversine(a,b){
+  const R=6371, dLat=(b.lat-a.lat)*Math.PI/180, dLon=(b.lon-a.lon)*Math.PI/180;
+  const s=Math.sin(dLat/2)**2+Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLon/2)**2;
+  return R*2*Math.atan2(Math.sqrt(s),Math.sqrt(1-s));
+}
+
+/* ---------- draw the map ---------- */
+const layer=document.getElementById('ntaLayer');
+const hatchLayer=document.getElementById('hatchLayer');
+const pathByCode={}, hatchByCode={};
+Object.entries(GEO.g).forEach(([code,v])=>{
+  const d=v.r.map(r=>"M"+r.map(p=>X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join("L")+"Z").join("");
+  const p=el("path",{d:d,class:"nta","data-n":code});
+  const t=el("title"); t.textContent=v.n; p.appendChild(t);
+  const n=byCode[code];
+  if(n && n.gap>0){ p.classList.add("pickable"); p.addEventListener("click",()=>selectNTA(code)); }
+  layer.appendChild(p); pathByCode[code]=p;
+  const h=el("path",{class:"hatch",d:d}); h.style.display="none";
+  hatchLayer.appendChild(h); hatchByCode[code]=h;
+});
+function selectNTA(code){
+  const n=byCode[code]; if(!n||n.gap<=0) return;
+  sel=code; selEl.value=code; activeRoute=-1; render();
+}
+function buildBoroLabels(){
+  const bb={};
+  Object.entries(GEO.g).forEach(([code,v])=>{
+    const b=bb[v.b]||(bb[v.b]={x0:1e9,x1:-1e9,y0:1e9,y1:-1e9});
+    v.r.forEach(r=>r.forEach(p=>{const x=X(p[0]),y=Y(p[1]);
+      if(x<b.x0)b.x0=x; if(x>b.x1)b.x1=x; if(y<b.y0)b.y0=y; if(y>b.y1)b.y1=y;}));
+  });
+  const g=document.getElementById("boroLabels");
+  Object.entries(bb).forEach(([name,b])=>{
+    const t=el("text",{x:((b.x0+b.x1)/2).toFixed(1),y:((b.y0+b.y1)/2).toFixed(1),
+      class:"borolabel","text-anchor":"middle","dominant-baseline":"middle"});
+    t.textContent=name.toUpperCase(); g.appendChild(t);
+  });
+}
+function paintMap(){
+  Object.entries(GEO.g).forEach(([code,v])=>{
+    const n=byCode[code];
+    let fill="#4A463C", op=".55";
+    if(n){ op="1";
+      if(n.gap>0){ const t=Math.min(1,Math.abs(n.gap)/2900000);
+        fill=`rgba(217,119,87,${(0.30+0.62*t).toFixed(2)})`; }
+      else { const t=Math.min(1,Math.abs(n.gap)/3500000);
+        fill=`rgba(120,140,93,${(0.30+0.58*t).toFixed(2)})`; }
+    }
+    pathByCode[code].setAttribute("fill",fill);
+    pathByCode[code].setAttribute("opacity",op);
+    if(hatchByCode[code]) hatchByCode[code].style.display=(n&&n.gap<0)?"block":"none";
+  });
+}
+
+/* ---------- color scale for the legend-free map ---------- */
+function routeArc(a,b,selected){
+  const x1=X(a.lon),y1=Y(a.lat),x2=X(b.lon),y2=Y(b.lat);
+  const mx=(x1+x2)/2, my=(y1+y2)/2;
+  const dx=x2-x1, dy=y2-y1, len=Math.hypot(dx,dy)||1;
+  const px=-dy/len, py=dx/len, bow=Math.min(90,len*0.22);
+  const cx=mx+px*bow, cy=my+py*bow;
+  return {d:`M${x1.toFixed(1)},${y1.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`,
+          c:{x1:x1,y1:y1,cx:cx,cy:cy,x2:x2,y2:y2}};
+}
+function quadPt(c,t){
+  const u=1-t;
+  return {x:u*u*c.x1+2*u*t*c.cx+t*t*c.x2, y:u*u*c.y1+2*u*t*c.cy+t*t*c.y2};
+}
+
+/* ---------- routing ---------- */
+let sel=DEFICITS[0].n, radius=12, sameBoro=false, routes=[], activeRoute=-1;
+const reduceMotion=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function computeRoutes(){
+  const d=byCode[sel];
+  routes=[];
+  if(!d||d.gap<=0) return;
+  let remaining=d.gap, totalMiles=0;
+  const cands=SURPLUS.map(s=>({s,d:mi(haversine(d,s))}))
+    .filter(c=>c.d<=radius && (!sameBoro || c.s.bor===d.bor))
+    .sort((a,b)=>a.d-b.d);
+  for(const c of cands){
+    if(remaining<=0) break;
+    const give=Math.min(-c.s.gap,remaining);
+    if(give<=0) continue;
+    remaining-=give; totalMiles+=c.d;
+    routes.push({from:c.s,to:d,lbs:give,miles:c.d});
+  }
+  routes.totalMiles=totalMiles;
+  routes.closed=d.gap-remaining;
+  routes.left=remaining;
+  routes.trucks=Math.ceil(routes.closed/LBS_PER_TRUCK);
+}
+
+const fmtLbs=v=>{const a=Math.abs(v);return a>=1e6?(a/1e6).toFixed(2)+"M":a>=1e3?(a/1e3).toFixed(0)+"K":Math.round(a).toString();};
+const fmtFull=v=>Math.round(v).toLocaleString("en-US");
+
+function render(){
+  const d=byCode[sel];
+  document.getElementById("selName").textContent=d.name;
+  document.getElementById("selMeta").textContent=d.bor+" · "+fmtLbs(d.gap)+" lbs short · "+(d.fi*100).toFixed(1)+"% food insecure";
+  computeRoutes();
+  document.getElementById("mDeficit").textContent=fmtLbs(d.gap)+" lbs";
+  const pct=d.gap?Math.round(100*routes.closed/d.gap):0;
+  document.getElementById("mClosed").textContent=pct+"%";
+  document.getElementById("mMiles").textContent=routes.trucks+" · "+Math.round(routes.totalMiles)+" mi";
+  document.getElementById("mLeft").textContent=fmtLbs(routes.left)+" lbs";
+
+  const list=document.getElementById("routeList");
+  list.innerHTML="";
+  if(!routes.length){
+    const p=document.createElement("div"); p.className="empty";
+    p.textContent="No surplus neighborhood within "+radius+" miles"+(sameBoro?" in "+d.bor:"")+". Widen the radius or turn off the borough filter.";
+    list.appendChild(p);
+  }
+  routes.forEach((r,i)=>{
+    const b=document.createElement("button");
+    b.type="button"; b.className="route"+(i===activeRoute?" on":"");
+    b.innerHTML=`<span class="from">${r.from.name}</span><span class="mi num">${r.miles.toFixed(1)} mi</span>`+
+      `<span class="det">moves <b>${fmtLbs(r.lbs)} lbs</b> · ${(r.lbs/2000).toFixed(1)} tons · to ${r.to.name}</span>`;
+    b.addEventListener("click",()=>{ activeRoute=i; drawArcs(); render(); });
+    list.appendChild(b);
+  });
+
+  Object.entries(pathByCode).forEach(([c,p])=>p.classList.remove("sel","route-target"));
+  pathByCode[sel].classList.add("sel");
+  routes.forEach(r=>{ if(pathByCode[r.from.n]) pathByCode[r.from.n].classList.add("route-target"); });
+  drawArcs();
+}
+
+function drawArcs(){
+  const g=document.getElementById("arcs"); g.innerHTML="";
+  routes.forEach((r,i)=>{
+    const a=routeArc(r.from,r.to);
+    const isSel=(activeRoute<0||activeRoute===i);
+    if(!isSel){ g.appendChild(el("path",{class:"arc ghost",d:a.d})); return; }
+    const p=el("path",{class:"arc",d:a.d});
+    p.style.strokeDasharray="9999px"; p.style.strokeDashoffset="9999px";
+    g.appendChild(p);
+    const len=p.getTotalLength();
+    p.style.strokeDasharray=""; p.style.strokeDashoffset="";
+    p.style.setProperty("--len",len+"px");
+    p.style.animationDelay=(i*0.10)+"s";
+    const p1=quadPt(a.c,0.985), p2=quadPt(a.c,1);
+    const ang=Math.atan2(p2.y-p1.y,p2.x-p1.x)*180/Math.PI;
+    g.appendChild(el("polygon",{class:"arrow",points:"0,0 -11,-5.5 -11,5.5",
+      transform:"translate("+p2.x.toFixed(1)+","+p2.y.toFixed(1)+") rotate("+ang.toFixed(1)+")"}));
+    if(!reduceMotion){
+      const c=el("circle",{class:"pkt",r:5}); g.appendChild(c);
+      const dur=1900+i*160; let t0=null;
+      const step=ts=>{ if(t0===null)t0=ts; const t=Math.min(1,(ts-t0)/dur);
+        const e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+        const pt=quadPt(a.c,e); c.setAttribute("cx",pt.x); c.setAttribute("cy",pt.y);
+        if(t<1) requestAnimationFrame(step); else setTimeout(()=>c.remove(),260); };
+      requestAnimationFrame(step);
+    }
+  });
+}
+
+/* ---------- controls ---------- */
+const selEl=document.getElementById("ntaSelect");
+DEFICITS.forEach(n=>{
+  const o=document.createElement("option"); o.value=n.n;
+  o.textContent=n.name+" — "+n.bor+" ("+fmtLbs(n.gap)+" lbs short)";
+  selEl.appendChild(o);
+});
+selEl.value=sel;
+selEl.addEventListener("change",()=>{ sel=selEl.value; activeRoute=-1; render(); });
+document.getElementById("radius").addEventListener("input",e=>{
+  radius=+e.target.value; document.getElementById("radiusVal").textContent=radius+" mi";
+  activeRoute=-1; render();
+});
+const boroBtn=document.getElementById("boroBtn");
+boroBtn.addEventListener("click",()=>{ sameBoro=!sameBoro; boroBtn.classList.toggle("on",sameBoro);
+  boroBtn.setAttribute("aria-pressed",String(sameBoro)); activeRoute=-1; render(); });
+document.getElementById("resetBtn").addEventListener("click",()=>{
+  sel=DEFICITS[0].n; selEl.value=sel; radius=12; sameBoro=false; activeRoute=-1;
+  document.getElementById("radius").value=12; document.getElementById("radiusVal").textContent="12 mi";
+  boroBtn.classList.remove("on"); boroBtn.setAttribute("aria-pressed","false"); render();
+});
+
+/* ---------- borough bars + table ---------- */
+function buildBoroughs(){
+  const m={};
+  ntas.forEach(n=>{ const b=m[n.bor]||(m[n.bor]={d:0,s:0,dn:0,sn:0});
+    if(n.gap>0){b.d+=n.gap;b.dn++;} else {b.s+=-n.gap;b.sn++;} });
+  const order=["Manhattan","Bronx","Brooklyn","Queens","Staten Island"];
+  return order.filter(o=>m[o]).map(o=>Object.assign({name:o},m[o]));
+}
+function renderBoroughs(){
+  const bs=buildBoroughs();
+  const maxNet=Math.max(...bs.map(b=>b.d)), maxAbs=Math.max(...bs.map(b=>Math.max(b.d,b.s)));
+  const host=document.getElementById("boroBars"); host.innerHTML="";
+  bs.forEach(b=>{
+    const row=document.createElement("div"); row.className="bar split";
+    row.innerHTML=`<div class="nm">${b.name}<small>${b.dn} short · ${b.sn} surplus</small></div>`+
+      `<div class="track"><div class="d"></div><div class="s"></div></div>`+
+      `<div class="amt num">${fmtLbs(b.d-b.s)}<small>net lbs</small></div>`;
+    host.appendChild(row);
+    const tw=row.querySelector(".track"), dEl=row.querySelector(".d"), sEl=row.querySelector(".s");
+    const total=b.d+b.s;
+    requestAnimationFrame(()=>{ dEl.style.width=(b.d/total*100)+"%"; sEl.style.width=(b.s/total*100)+"%"; });
+  });
+  const tb=document.getElementById("boroTable"); tb.innerHTML="";
+  bs.forEach(b=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td>${b.name}</td><td class="pos">${fmtFull(b.d)}</td><td class="neg">${fmtFull(b.s)}</td>`+
+      `<td class="${b.d-b.s>0?"pos":"neg"}">${fmtFull(b.d-b.s)}</td><td>${b.dn}</td><td>${b.sn}</td>`;
+    tb.appendChild(tr);
+  });
+}
+
+/* ---------- trend ---------- */
+function renderTrend(){
+  const host=document.getElementById("trend"); host.innerHTML="";
+  const rows=DATA.trend, W=1000, H=330, zero=176;
+  const maxAbs=Math.max(...rows.map(r=>Math.abs(r.net)));
+  const X0=110, X1=900;
+  const px=i=>rows.length<2?X0:X0+(X1-X0)*i/(rows.length-1);
+  const py=v=>zero-(v/maxAbs)*132;
+  const pts=rows.map((r,i)=>[px(i),py(r.net)]);
+  const mk=(t,a={},txt)=>{const n=document.createElementNS(SVGNS,t);for(const k in a)n.setAttribute(k,a[k]);
+    if(txt!==undefined){const x=document.createElementNS(SVGNS,"text");x.textContent=txt;n.appendChild(x);}return n;};
+  const svg=mk("svg",{viewBox:"0 0 "+W+" "+H,role:"img","aria-label":"Net emergency food supply gap by year"});
+  svg.appendChild(mk("line",{x1:44,x2:W-16,y1:zero,y2:zero,class:"tzero"}));
+  svg.appendChild(mk("text",{x:40,y:zero-11,class:"tunit","text-anchor":"end"},"zero"));
+  rows.forEach((r,i)=>{
+    if(!i) return;
+    const a=pts[i-1],b=pts[i];
+    const same=(r.net>=0)===(rows[i-1].net>=0);
+    const close=same?b[0]:a[0];
+    const ar=mk("path",{d:"M"+a[0]+","+a[1]+" L"+b[0]+","+b[1]+" L"+close+","+zero+" Z",
+      class:"tarea",fill:r.net>=0?"rgba(217,119,87,.15)":"rgba(120,140,93,.18)"});
+    ar.style.animationDelay=(i*0.16)+"s";
+    svg.appendChild(ar);
+  });
+  const line=mk("path",{d:"M"+pts.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" L"),class:"tline"});
+  line.style.setProperty("--len",2400);
+  svg.appendChild(line);
+  rows.forEach((r,i)=>{
+    const p=pts[i];
+    const dot=mk("circle",{cx:p[0],cy:p[1],r:7,class:"tdot"});
+    dot.style.animationDelay=(0.45+i*0.16)+"s";
+    svg.appendChild(dot);
+    const up=r.net>=0;
+    const v=mk("text",{x:p[0],y:up?p[1]-24:p[1]+42,class:"tval","text-anchor":"middle"},
+      (r.net<0?"−":"")+fmtLbs(Math.abs(r.net))+" lbs");
+    v.style.animation="fadein .6s ease forwards"; v.style.animationDelay=(0.9+i*0.16)+"s";
+    svg.appendChild(v);
+    svg.appendChild(mk("text",{x:p[0],y:H-6,class:"tyear","text-anchor":"middle"},String(r.year)));
+  });
+  host.appendChild(svg);
+}
+
+/* ---------- counters ---------- */
+function animateCount(node){
+  const target=parseFloat(node.dataset.count), dec=+(node.dataset.dec||0), suf=node.dataset.suffix||"";
+  if(reduceMotion){ node.textContent=target.toFixed(dec)+suf; return; }
+  const dur=1250, t0=performance.now();
+  const step=ts=>{ const p=Math.min(1,(ts-t0)/dur); const e=1-Math.pow(1-p,3);
+    node.textContent=(target*e).toFixed(dec)+suf; if(p<1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+
+/* ---------- live fetch ---------- */
+async function tryLive(){
+  const url="https://data.cityofnewyork.us/resource/4kc9-zrs2.json?$where=year=2025&$limit=300";
+  try{
+    const res=await fetch(url); if(!res.ok) throw new Error("http "+res.status);
+    const rows=await res.json();
+    if(!Array.isArray(rows)||rows.length<50) throw new Error("unexpected payload");
+    const live=rows.map(r=>({...r,gap:parseFloat(r.supply_gap_lbs),fi:parseFloat(r.food_insecure_percentage),
+      ur:parseFloat(r.unemployment_rate),vp:parseFloat(r.vulnerable_population),rk:+r.rank}));
+    const geo=ntas.map(n=>{ const m=live.find(l=>l.nta===n.n); return m?{...n,gap:m.gap,fi:m.fi,ur:m.ur,vp:m.vp,rk:m.rk}:n; });
+    DATA={...DATA,ntas:geo}; ntas=DATA.ntas;
+    byCode={}; ntas.forEach(n=>byCode[n.n]=n);
+    DEFICITS.length=0; ntas.filter(n=>n.gap>0).sort((a,b)=>b.gap-a.gap).forEach(n=>DEFICITS.push(n));
+    SURPLUS.length=0; ntas.filter(n=>n.gap<0).sort((a,b)=>a.gap-b.gap).forEach(n=>SURPLUS.push(n));
+    refreshTotals();
+    const cs=[...document.querySelectorAll("[data-count]")];
+    const nD=DATA.ntas.filter(n=>n.gap>0).length;
+    const nS=DATA.ntas.filter(n=>n.gap<0).length;
+    const net=DATA.ntas.reduce((s,n)=>s+n.gap,0);
+    if(cs[0]){cs[0].dataset.count=nD;animateCount(cs[0]);}
+    if(cs[1]){cs[1].dataset.count=(net/1e6).toFixed(1);animateCount(cs[1]);}
+    if(cs[2]){cs[2].dataset.count=nS;animateCount(cs[2]);}
+    document.getElementById("surplusLbs").textContent=fmtLbs(TOTAL_SURPLUS)+" lbs";
+    paintMap(); renderBoroughs(); renderTrend(); render();
+    const badge=document.getElementById("liveState");
+    badge.innerHTML=`<span class="badge live"><i></i>live · ${new Date().toISOString().slice(11,16)} UTC</span>`;
+    document.getElementById("footState").innerHTML=`<span class="badge live"><i></i>live data</span> pulled from NYC Open Data in your browser just now.`;
+  }catch(err){
+    document.getElementById("footState").innerHTML=`<span class="badge snap"><i></i>snapshot</span> live fetch unavailable (${err.message}); showing the snapshot retrieved ${SNAP.meta.fetched}.`;
+  }
+}
+
+/* ---------- boot ---------- */
+document.getElementById("surplusLbs").textContent=fmtLbs(TOTAL_SURPLUS)+" lbs";
+paintMap(); buildBoroLabels(); renderBoroughs(); renderTrend(); render();
+document.querySelectorAll("[data-count]").forEach(animateCount);
+tryLive();
+
+/* reveal on scroll */
+const io=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add("in"); io.unobserve(e.target); } });
+},{threshold:.25});
+document.querySelectorAll(".tbar,.stat").forEach(n=>io.observe(n));
+const io2=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{ if(e.isIntersecting){ e.target.querySelectorAll("[data-count]").forEach(animateCount); io2.unobserve(e.target); } });
+},{threshold:.35});
+document.querySelectorAll(".stats").forEach(n=>io2.observe(n));
+</script>
+</body>
+</html>
